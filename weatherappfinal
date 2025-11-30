@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaSense - Weather App</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            background: linear-gradient(135deg, #1e3a8a, #3b82f6);
+            font-family: 'Inter', sans-serif;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(12px);
+            border-radius: 16px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+    </style>
+
+</head>
+<body class="p-6 text-white">
+
+    <h1 class="text-4xl font-bold text-center mb-6">ClimaSense</h1>
+
+    <!-- Search Section -->
+    <div class="glass max-w-xl mx-auto p-6">
+        <input id="cityInput" type="text" placeholder="Enter city name..."
+               class="w-full p-3 rounded-lg text-black mb-4">
+        <button onclick="getWeather()"
+            class="w-full bg-blue-500 hover:bg-blue-600 p-3 rounded-lg font-semibold">
+            Search Weather
+        </button>
+    </div>
+
+    <!-- Unit Toggle -->
+    <div class="text-center mt-4">
+        <button onclick="toggleUnits()" class="bg-white text-black px-4 py-2 rounded-lg font-semibold">
+            Toggle °C / °F
+        </button>
+    </div>
+
+    <!-- Current Weather -->
+    <div id="currentWeather" class="glass max-w-2xl mx-auto mt-6 hidden"></div>
+
+    <!-- Forecast -->
+    <div id="forecast" class="glass max-w-3xl mx-auto mt-6 hidden"></div>
+
+    <!-- Alerts -->
+    <div id="alerts" class="glass max-w-3xl mx-auto mt-6 hidden"></div>
+
+    <!-- AQI -->
+    <div id="aqi" class="glass max-w-3xl mx-auto mt-6 hidden"></div>
+
+    <!-- Search History -->
+    <div id="history" class="glass max-w-xl mx-auto mt-6 hidden"></div>
+
+    <script>
+        const apiKey = "9c3f4d8d3411e15f53c185e1a3d3e972";
+        let useCelsius = true;
+
+        function toggleUnits() {
+            useCelsius = !useCelsius;
+            getWeather();
+        }
+
+        async function getWeather() {
+            let city = document.getElementById("cityInput").value.trim();
+            if (!city) return alert("Please enter a city name!");
+
+            try {
+                // Current Weather API
+                let weatherRes = await fetch(
+                    `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`
+                );
+                let weatherData = await weatherRes.json();
+
+                if (weatherData.cod !== 200) {
+                    alert("City not found!");
+                    return;
+                }
+
+                // AQI API
+                let aqiRes = await fetch(
+                    `https://api.openweathermap.org/data/2.5/air_pollution?lat=${weatherData.coord.lat}&lon=${weatherData.coord.lon}&appid=${apiKey}`
+                );
+                let aqiData = await aqiRes.json();
+
+                // Forecast API
+                let forecastRes = await fetch(
+                    `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`
+                );
+                let forecastData = await forecastRes.json();
+
+                // Alerts API
+                let alertsRes = await fetch(
+                    `https://api.openweathermap.org/data/2.5/onecall?lat=${weatherData.coord.lat}&lon=${weatherData.coord.lon}&appid=${apiKey}`
+                );
+                let alertsData = await alertsRes.json();
+
+                displayWeather(weatherData);
+                displayForecast(forecastData);
+                displayAQI(aqiData);
+                displayAlerts(alertsData);
+                saveHistory(city);
+                showHistory();
+
+            } catch (error) {
+                alert("Error fetching weather data.");
+            }
+        }
+
+        function displayWeather(d) {
+            let temp = useCelsius ? d.main.temp : (d.main.temp * 9/5) + 32;
+            let unit = useCelsius ? "°C" : "°F";
+
+            document.getElementById("currentWeather").innerHTML = `
+                <h2 class="text-2xl font-bold mb-3">Current Weather</h2>
+                <p><strong>City:</strong> ${d.name}</p>
+                <p><strong>Temperature:</strong> ${temp.toFixed(1)} ${unit}</p>
+                <p><strong>Humidity:</strong> ${d.main.humidity}%</p>
+                <p><strong>Pressure:</strong> ${d.main.pressure} hPa</p>
+                <p><strong>Wind:</strong> ${d.wind.speed} km/h</p>
+            `;
+            document.getElementById("currentWeather").classList.remove("hidden");
+        }
+
+        function displayForecast(data) {
+            let days = {};
+            data.list.forEach(item => {
+                let date = item.dt_txt.split(" ")[0];
+                if (!days[date]) days[date] = item;
+            });
+
+            let html = `<h2 class="text-2xl font-bold mb-3">5-Day Forecast</h2>`;
+            Object.values(days).slice(0, 5).forEach(d => {
+                let temp = useCelsius ? d.main.temp : (d.main.temp * 9/5) + 32;
+                let unit = useCelsius ? "°C" : "°F";
+
+                html += `
+                    <div class="p-3 bg-white bg-opacity-20 rounded-lg mb-3">
+                        <p><strong>${d.dt_txt.split(" ")[0]}</strong></p>
+                        <p>Temp: ${temp.toFixed(1)} ${unit}</p>
+                        <p>Weather: ${d.weather[0].description}</p>
+                    </div>
+                `;
+            });
+
+            document.getElementById("forecast").innerHTML = html;
+            document.getElementById("forecast").classList.remove("hidden");
+        }
+
+        function displayAQI(data) {
+            let aqi = data.list[0].main.aqi;
+
+            document.getElementById("aqi").innerHTML = `
+                <h2 class="text-2xl font-bold mb-3">Air Quality Index</h2>
+                <p><strong>AQI:</strong> ${aqi}</p>
+                <p><strong>PM2.5:</strong> ${data.list[0].components.pm2_5}</p>
+                <p><strong>PM10:</strong> ${data.list[0].components.pm10}</p>
+            `;
+            document.getElementById("aqi").classList.remove("hidden");
+        }
+
+        function displayAlerts(data) {
+            if (!data.alerts || data.alerts.length === 0) {
+                document.getElementById("alerts").innerHTML = `
+                    <h2 class="text-2xl font-bold mb-3">Weather Alerts</h2>
+                    <p>No active alerts.</p>
+                `;
+            } else {
+                let alert = data.alerts[0];
+                document.getElementById("alerts").innerHTML = `
+                    <h2 class="text-2xl font-bold mb-3">Weather Alerts</h2>
+                    <p><strong>Event:</strong> ${alert.event}</p>
+                    <p><strong>Description:</strong> ${alert.description}</p>
+                `;
+            }
+            document.getElementById("alerts").classList.remove("hidden");
+        }
+
+        function saveHistory(city) {
+            let history = JSON.parse(localStorage.getItem("history")) || [];
+            if (!history.includes(city)) history.push(city);
+            localStorage.setItem("history", JSON.stringify(history));
+        }
+
+        function showHistory() {
+            let history = JSON.parse(localStorage.getItem("history")) || [];
+            let html = "<h2 class='text-2xl font-bold mb-3'>Search History</h2>";
+            history.forEach(c => {
+                html += `
+                    <p class="cursor-pointer underline" onclick="document.getElementById('cityInput').value='${c}'; getWeather();">
+                        ${c}
+                    </p>
+                `;
+            });
+
+            document.getElementById("history").innerHTML = html;
+            document.getElementById("history").classList.remove("hidden");
+        }
+    </script>
+
+</body>
+</html>
